@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Lor Health">
+<meta name="theme-color" content="#f4f2ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141a22" media="(prefers-color-scheme: dark)">
+<!-- nothing on this page loads from anywhere but its own folder -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>Lor Health</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="icon-btn" id="prevDay" aria-label="Previous day">‹</button>
+  <button class="day-title" id="dayTitle" aria-label="Pick a date">
+    <span id="dayName">Today</span>
+    <small id="dayDate"></small>
+  </button>
+  <button class="icon-btn" id="nextDay" aria-label="Next day">›</button>
+  <input type="date" id="dayPicker" class="hidden-picker" aria-hidden="true" tabindex="-1">
+</header>
+
+<main id="viewToday" class="view">
+  <div class="banner" id="installBanner" hidden>
+    <strong>Install this on your Home Screen.</strong>
+    <span data-only="ios">In Safari, tap <b>Share</b> then <b>Add to Home Screen</b>.
+      Installed, it works with no signal and iPhone keeps its data safe.</span>
+    <span data-only="android">In Chrome, tap <b>⋮</b> (top right) then <b>Add to Home
+      screen</b> or <b>Install app</b>. Installed, it works with no signal and the phone keeps
+      its data safe.</span>
+    <span data-only="other">Open this page on your phone. On iPhone, in Safari tap
+      <b>Share</b> then <b>Add to Home Screen</b>. On Android, in Chrome tap <b>⋮</b> then
+      <b>Add to Home screen</b>.</span>
+    <button class="primary install-now" id="installNow" hidden>Install</button>
+    <button class="link" id="hideInstall">Not now</button>
+  </div>
+
+  <section class="card totals">
+    <div><span class="big" id="tKcal">0</span><span class="unit">kcal</span><small>Calories</small></div>
+    <div><span class="big" id="tWater">0</span><span class="unit">mL</span><small>Water</small></div>
+    <div><span class="big" id="tCount">0</span><small>Entries</small></div>
+  </section>
+
+  <button class="say-btn" data-add="say" aria-describedby="sayHelp">
+    <span class="dot say"></span><span><b>Say it</b>
+    <small id="sayHelp">Talk with the keyboard microphone. The PC sorts it out.</small></span>
+  </button>
+
+  <section class="add-grid" aria-label="Add an entry">
+    <button data-add="meal"><span class="dot meal"></span>Meal</button>
+    <button data-add="symptom"><span class="dot symptom"></span>Symptom</button>
+    <button data-add="dose"><span class="dot dose"></span>Medication</button>
+    <button data-add="reading"><span class="dot reading"></span>Reading</button>
+    <button data-add="activity"><span class="dot activity"></span>Activity</button>
+    <button data-add="sleep"><span class="dot sleep"></span>Sleep</button>
+  </section>
+
+  <section class="card water-row">
+    <span>Water</span>
+    <span class="spacer"></span>
+    <button class="ghost" data-water="250">+250 mL</button>
+    <button class="ghost" data-water="500">+500 mL</button>
+    <button class="ghost" data-add="water">Other</button>
+  </section>
+
+  <h2 class="section-head">Entries</h2>
+  <ul class="entries" id="entries"></ul>
+  <p class="empty" id="emptyDay">Nothing logged for this day yet. Tap a button above to add one.</p>
+</main>
+
+<main id="viewSync" class="view" hidden>
+  <section class="card">
+    <h2>Send to PC</h2>
+    <p id="syncStatus" class="meta"></p>
+    <button class="primary wide" id="sendBtn">Send to PC</button>
+    <p class="meta">This saves one locked file.
+      <span data-only="ios">In the share sheet, pick <b>Save to Files</b> (iCloud Drive or
+        OneDrive) or email it to yourself.</span>
+      <span data-only="android">In the share sheet, pick <b>Drive</b> or <b>OneDrive</b>, or
+        email it to yourself. If no share sheet appears, the file is in <b>Downloads</b>.</span>
+      <span data-only="other">Save it where the PC can reach it (a cloud drive, or email it to
+        yourself).</span>
+      On the PC, open
+      <b>Phone</b> in the menu and choose <b>Import from phone</b>.</p>
+  </section>
+
+  <section class="card">
+    <h2>Load from PC</h2>
+    <p id="setupStatus" class="meta">Not loaded yet. Loading your medications and foods from the PC
+      lets you tap them here, and keeps the names matching.</p>
+    <label class="file-btn ghost wide">Choose the file from the PC
+      <input type="file" id="setupFile">
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>Passphrase</h2>
+    <p class="meta" id="passStatus"></p>
+    <form id="passForm" autocomplete="off">
+      <label>Passphrase<input type="password" id="pass1" autocomplete="new-password" minlength="6" required></label>
+      <label>Type it again<input type="password" id="pass2" autocomplete="new-password" minlength="6" required></label>
+      <label class="check"><input type="checkbox" id="passRemember" checked> Remember it on this phone</label>
+      <button class="ghost wide" type="submit">Save passphrase</button>
+    </form>
+    <p class="meta">Both files are locked with this passphrase. The PC asks for it when it opens
+      a file. If it is lost, the files cannot be opened, but your entries on this phone are not affected.</p>
+  </section>
+
+  <section class="card">
+    <h2>Privacy</h2>
+    <p class="meta">Everything you enter stays on this phone. The app never sends anything over the
+      internet. Entries only reach your PC in the locked file you send.</p>
+    <p class="meta" id="storageStatus"></p>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-view="viewToday" class="active">Today</button>
+  <button data-view="viewSync">Send to PC<span class="badge" id="unsentBadge" hidden></span></button>
+</nav>
+
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet-head">
+    <button class="link" id="sheetCancel">Cancel</button>
+    <h2 id="sheetTitle"></h2>
+    <button class="link strong" id="sheetSave">Save</button>
+  </div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button class="link" id="toastUndo" hidden>Undo</button></div>
+
+<script src="app.js"></script>
+</body>
+</html>
