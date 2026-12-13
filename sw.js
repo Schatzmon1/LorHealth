@@ -1,6 +1,6 @@
 /* Offline cache for the phone app. Only this folder's own files are cached;
  * the app makes no other requests. Bump VERSION when any file changes. */
-const VERSION = 'lor-health-v1.2.0';
+const VERSION = 'lor-health-v1.2.1';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'foods.json',
   'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 

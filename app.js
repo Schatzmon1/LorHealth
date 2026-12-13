@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const FILE_MAGIC = 'LHP1';
 const ITERATIONS = 600000;
 const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/Chicago';
@@ -399,14 +399,16 @@ function openSheet(title, html, onSave, saveLabel = 'Save') {
   $('#sheetBody').innerHTML = html;
   $('#sheetSave').textContent = saveLabel;
   $('#sheetSave').onclick = async () => {
-    const err = $('#sheetBody .error');
+    // clear an earlier message first; removing it afterwards would also
+    // remove a new one, since showError reuses the same element
+    const old = $('#sheetBody .error');
+    if (old) old.remove();
     try {
       const ok = await onSave();
       if (ok !== false) closeSheet();
     } catch (e) {
       showError(e.message || String(e));
     }
-    if (err) err.remove();
   };
   $('#scrim').hidden = false;
   $('#sheet').hidden = false;
@@ -876,50 +878,15 @@ async function sendToPc() {
     const base = `lor-phone-${isoDate(stamp)}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
     const binary = new File([bytes], `${base}.lhp`, { type: 'application/octet-stream' });
     const canShare = f => !!(navigator.canShare && navigator.canShare({ files: [f] }));
-    // iPhone shares the file as it is; Chrome on Android only shares it as text
-    let file = binary;
-    if (!canShare(binary)) {
-      const text = new File([armor(bytes)], `${base}.lhp.txt`, { type: 'text/plain' });
+    // iPhone shares the file as it is; Chrome on Android only shares it as
+    // text, under a plain .txt name (a double extension can be refused)
+    let file = canShare(binary) ? binary : null;
+    if (!file) {
+      const text = new File([armor(bytes)], `${base}.txt`, { type: 'text/plain' });
       if (canShare(text)) file = text;
     }
-    let delivered = false, downloaded = false;
-    if (canShare(file)) {
-      try {
-        await navigator.share({ files: [file], title: 'Health entries for the PC' });
-        delivered = true;
-      } catch (err) {
-        if (err.name !== 'AbortError') throw err;
-      }
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(binary);
-      a.download = binary.name;
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-      delivered = downloaded = true;
-    }
-    const note = $('#sendNote');
-    note.hidden = !downloaded;
-    if (downloaded) {
-      note.innerHTML = `<b>${esc(binary.name)}</b> was saved in this phone’s <b>Downloads</b>
-        folder, not sent yet. Open the <b>Files</b> app, go to <b>Downloads</b>, press and hold
-        the file, tap <b>Share</b>, and pick Drive, Gmail or Quick Share.`;
-    }
-    if (delivered) {
-      // a file left in Downloads has not gone anywhere yet: keep the entries
-      // counted as waiting, so the phone never claims they reached the PC
-      if (!downloaded) {
-        for (const e of entries) e.sent_rev = e.rev;
-        await DB.putMany(entries);
-        await DB.kvSet('lastSent', new Date().toISOString());
-      }
-      toast(downloaded
-        ? `Saved as ${binary.name} in this phone’s Downloads folder. Open the Files app, press and hold it, and share it to Drive, Gmail or Quick Share.`
-        : 'Sent. On the PC, open Phone to import it.', null, downloaded ? 9000 : 3000);
-    } else {
-      toast('Not sent: nothing was picked. Tap Send to PC again and choose Drive, Gmail or Quick Share.');
-    }
+    if (file) offerShare(file, binary, entries);
+    else saveToDownloads(binary);
   } catch (err) {
     toast(`Could not make the file: ${err.message}`);
   } finally {
@@ -928,6 +895,60 @@ async function sendToPc() {
     renderSync();
     renderSyncBadge();
   }
+}
+
+// The share menu may only open straight after a tap, and locking the file
+// takes a moment, so by then the tap on "Send to PC" can count as stale
+// (Android then refuses with "Permission denied"). The ready file is offered
+// on a fresh tap instead, with Downloads as the way out if sharing is refused.
+function offerShare(file, binary, entries) {
+  openSheet('File ready', `<p class="meta">Your entries are locked into one file. Tap
+      <b>Share…</b> and pick where it goes: <b>Quick Share</b> (straight to a Windows PC),
+      <b>Drive</b>, <b>OneDrive</b>, <b>Files</b> or email.</p>
+    <p class="meta">If the share menu does not open, save it to Downloads and share it from
+      there.</p>
+    <button type="button" class="ghost wide" id="fDownload">Save to Downloads instead</button>`,
+  async () => {
+    try {
+      await navigator.share({ files: [file], title: 'Health entries for the PC' });
+    } catch (err) {
+      if (err.name === 'AbortError') return false;       // menu closed: try again or save
+      showError(`The phone would not open the share menu (${err.message}). ` +
+        'Tap “Save to Downloads instead”.');
+      return false;
+    }
+    await markSent(entries);
+    $('#sendNote').hidden = true;
+    toast('Sent. On the PC, open Phone to import it.', null, 4000);
+  }, 'Share…');
+  $('#fDownload').onclick = () => { closeSheet(); saveToDownloads(binary); };
+}
+
+function saveToDownloads(binary) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(binary);
+  a.download = binary.name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  // a file left in Downloads has not gone anywhere yet: the entries stay
+  // counted as waiting, so the phone never claims they reached the PC
+  const note = $('#sendNote');
+  note.hidden = false;
+  note.innerHTML = `<b>${esc(binary.name)}</b> was saved in this phone’s <b>Downloads</b>
+    folder, not sent yet. Open the <b>Files</b> app, go to <b>Downloads</b>, press and hold
+    the file, tap <b>Share</b>, and pick Quick Share, Drive or Gmail.`;
+  toast(`Saved as ${binary.name} in this phone’s Downloads folder. Share it from the Files app.`,
+    null, 7000);
+  renderSync();
+}
+
+async function markSent(entries) {
+  for (const e of entries) e.sent_rev = e.rev;
+  await DB.putMany(entries);
+  await DB.kvSet('lastSent', new Date().toISOString());
+  renderSync();
+  renderSyncBadge();
 }
 
 async function loadSetup(file) {
