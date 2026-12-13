@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 const FILE_MAGIC = 'LHP1';
 const ITERATIONS = 600000;
 const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/Chicago';
@@ -222,6 +222,19 @@ async function seal(obj, pass, kind) {
   out.set(header, 0);
   out.set(ct, 37);
   return out;
+}
+// Chrome on Android will only share some file types (pictures, PDFs, text…).
+// The same locked bytes, written as base64 text between two marker lines, can
+// be shared there. The PC reads both forms; the encryption is unchanged.
+const ARMOR_BEGIN = '-----BEGIN LOR HEALTH FILE-----';
+const ARMOR_END = '-----END LOR HEALTH FILE-----';
+function armor(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const b64 = btoa(s).replace(/(.{76})/g, '$1\n').replace(/\n$/, '');
+  return 'Lor Health phone file, locked with your passphrase.\n' +
+    'Import it on the PC: Phone > Choose the file from the phone.\n\n' +
+    `${ARMOR_BEGIN}\n${b64}\n${ARMOR_END}\n`;
 }
 async function unseal(bytes, pass, kind) {
   if (bytes.length < 53 || dec.decode(bytes.slice(0, 4)) !== FILE_MAGIC) {
@@ -860,10 +873,17 @@ async function sendToPc() {
       entries: entries.map(({ sent_rev, ...rest }) => rest) };
     const bytes = await seal(payload, pass, 'E');
     const stamp = new Date();
-    const name = `lor-phone-${isoDate(stamp)}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}.lhp`;
-    const file = new File([bytes], name, { type: 'application/octet-stream' });
-    let delivered = false;
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    const base = `lor-phone-${isoDate(stamp)}-${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
+    const binary = new File([bytes], `${base}.lhp`, { type: 'application/octet-stream' });
+    const canShare = f => !!(navigator.canShare && navigator.canShare({ files: [f] }));
+    // iPhone shares the file as it is; Chrome on Android only shares it as text
+    let file = binary;
+    if (!canShare(binary)) {
+      const text = new File([armor(bytes)], `${base}.lhp.txt`, { type: 'text/plain' });
+      if (canShare(text)) file = text;
+    }
+    let delivered = false, downloaded = false;
+    if (canShare(file)) {
       try {
         await navigator.share({ files: [file], title: 'Health entries for the PC' });
         delivered = true;
@@ -872,20 +892,33 @@ async function sendToPc() {
       }
     } else {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(file);
-      a.download = name;
+      a.href = URL.createObjectURL(binary);
+      a.download = binary.name;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-      delivered = true;
+      delivered = downloaded = true;
+    }
+    const note = $('#sendNote');
+    note.hidden = !downloaded;
+    if (downloaded) {
+      note.innerHTML = `<b>${esc(binary.name)}</b> was saved in this phone’s <b>Downloads</b>
+        folder, not sent yet. Open the <b>Files</b> app, go to <b>Downloads</b>, press and hold
+        the file, tap <b>Share</b>, and pick Drive, Gmail or Quick Share.`;
     }
     if (delivered) {
-      for (const e of entries) e.sent_rev = e.rev;
-      await DB.putMany(entries);
-      await DB.kvSet('lastSent', new Date().toISOString());
-      toast('File ready. Import it on the PC.');
+      // a file left in Downloads has not gone anywhere yet: keep the entries
+      // counted as waiting, so the phone never claims they reached the PC
+      if (!downloaded) {
+        for (const e of entries) e.sent_rev = e.rev;
+        await DB.putMany(entries);
+        await DB.kvSet('lastSent', new Date().toISOString());
+      }
+      toast(downloaded
+        ? `Saved as ${binary.name} in this phone’s Downloads folder. Open the Files app, press and hold it, and share it to Drive, Gmail or Quick Share.`
+        : 'Sent. On the PC, open Phone to import it.', null, downloaded ? 9000 : 3000);
     } else {
-      toast('Not sent. Nothing changed.');
+      toast('Not sent: nothing was picked. Tap Send to PC again and choose Drive, Gmail or Quick Share.');
     }
   } catch (err) {
     toast(`Could not make the file: ${err.message}`);
@@ -923,14 +956,14 @@ async function deviceId() {
 
 // ---------------------------------------------------------------- misc
 let toastTimer = null;
-function toast(text, undo) {
+function toast(text, undo, ms) {
   $('#toastText').textContent = text;
   const u = $('#toastUndo');
   u.hidden = !undo;
   u.onclick = async () => { $('#toast').hidden = true; if (undo) await undo(); };
   $('#toast').hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, undo ? 6000 : 2600);
+  toastTimer = setTimeout(() => { $('#toast').hidden = true; }, ms || (undo ? 6000 : 2600));
 }
 let persistAsked = false;
 async function askPersist() {

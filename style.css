@@ -81,6 +81,7 @@ input.hidden-picker { position: absolute; left: 50%; top: 100%; opacity: 0; poin
 .banner strong { display: block; margin-bottom: 2px; }
 .banner .link { color: var(--amber-ink); padding: 6px 0 0; display: block; }
 .banner .install-now { margin-top: 8px; padding: 8px 18px; }
+.send-note { margin: 10px 0 0; }
 
 .totals { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; padding: 12px 8px; }
 .totals .big { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }

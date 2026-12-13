@@ -16,6 +16,12 @@ it into meals, doses, symptoms and so on, and shows each one with the words it
 came from before anything is imported. On iPhones that can, Apple does keyboard
 dictation on the phone itself; this app never sends the words anywhere.
 
+**Send to PC** shares the locked file through the phone's share menu. Chrome on
+Android only shares certain file types, so there the same locked bytes are
+shared as a `.lhp.txt` text file; the PC reads both. Quick Share (Android to
+Windows) sends it over the local network with no cloud. On the PC, set
+Phone > Inbox folder to where files arrive and the app picks them up itself.
+
 The folder has to be served over HTTPS once so Safari can install it
 (for example GitHub Pages). After that it runs with no signal.
 Bump VERSION in sw.js whenever a file changes, or phones keep the old copy.
