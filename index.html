@@ -94,6 +94,16 @@
       <b>Phone</b> in the menu and choose <b>Import from phone</b>.</p>
   </section>
 
+  <section class="card" id="unsentCard" hidden>
+    <h2>Not sent yet</h2>
+    <p class="meta" id="unsentNote"></p>
+    <div class="unsent-tools">
+      <button type="button" class="link" id="unsentAll">Select all</button>
+      <button type="button" class="link danger" id="unsentDelete" disabled>Delete selected</button>
+    </div>
+    <ul class="unsent-list" id="unsentList"></ul>
+  </section>
+
   <section class="card">
     <h2>Load from PC</h2>
     <p id="setupStatus" class="meta">Not loaded yet. Loading your medications and foods from the PC
@@ -122,6 +132,7 @@
       internet. Entries only reach your PC in the locked file you send.</p>
     <p class="meta" id="storageStatus"></p>
   </section>
+  <p class="meta app-version" id="appVersion"></p>
 </main>
 
 <nav class="tabs">

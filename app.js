@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.3.1';
 const FILE_MAGIC = 'LHP1';
 const ITERATIONS = 600000;
 const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/Chicago';
@@ -371,7 +371,87 @@ async function renderSyncBadge() {
   b.textContent = n;
 }
 
+// entries made on this phone that have never gone to the PC: these can be
+// deleted outright, several at a time, and nothing about them is ever sent
+async function neverSent() {
+  return (await DB.all()).filter(e => !e.deleted && !(e.sent_rev || 0))
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+}
+function shortDate(iso) {
+  const t = todayIso();
+  if (iso === t) return 'Today';
+  if (iso === addDays(t, -1)) return 'Yesterday';
+  return parseIso(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+async function renderUnsent() {
+  const list = await neverSent();
+  const changes = (await unsent()).length - list.length;
+  $('#unsentCard').hidden = !list.length && !changes;
+  const ul = $('#unsentList');
+  ul.innerHTML = '';
+  for (const e of list) {
+    const info = describe(e);
+    const li = document.createElement('li');
+    const named = `${info.title}, ${shortDate(e.date)} ${time12(e.time)}`;
+    li.innerHTML = `<label><input type="checkbox" data-id="${esc(e.id)}" aria-label="${esc(named)}">
+      <span class="bar" style="background:var(--c-${esc(e.type)})"></span>
+      <span class="when">${esc(shortDate(e.date))}<br>${esc(time12(e.time))}</span>
+      <span class="what"><b>${esc(info.title)}</b><span>${esc(info.detail)}</span></span></label>`;
+    ul.appendChild(li);
+  }
+  $('#unsentNote').textContent = (list.length
+    ? `${list.length} ${list.length === 1 ? 'entry' : 'entries'} made here and not sent. ` +
+      'Tick the ones you do not want and delete them; they will never go to the PC.'
+    : '') + (changes > 0
+    ? ` ${changes} ${changes === 1 ? 'change' : 'changes'} to entries already on the PC will go ` +
+      'with the next send (change or delete those from the day they are on).' : '');
+  $('#unsentAll').hidden = !list.length;
+  $('#unsentDelete').hidden = !list.length;
+  ul.onchange = updateUnsentTools;
+  updateUnsentTools();
+}
+function unsentTicked() {
+  return [...document.querySelectorAll('#unsentList input:checked')].map(b => b.dataset.id);
+}
+function updateUnsentTools() {
+  const boxes = document.querySelectorAll('#unsentList input');
+  const n = unsentTicked().length;
+  $('#unsentDelete').disabled = n === 0;
+  $('#unsentDelete').textContent = n ? `Delete selected (${n})` : 'Delete selected';
+  $('#unsentAll').textContent = boxes.length && n === boxes.length ? 'Select none' : 'Select all';
+}
+function toggleUnsentAll() {
+  const boxes = [...document.querySelectorAll('#unsentList input')];
+  const on = !(boxes.length && boxes.every(b => b.checked));
+  boxes.forEach(b => { b.checked = on; });
+  updateUnsentTools();
+}
+async function deleteUnsent(ids, ask = true) {
+  ids = ids || unsentTicked();
+  if (!ids.length) return 0;
+  const n = ids.length;
+  if (ask && !confirm(`Delete ${n} ${n === 1 ? 'entry' : 'entries'}? ` +
+      'They have not been sent to the PC, so they will be gone from this phone.')) return 0;
+  const all = await DB.all();
+  const gone = all.filter(e => ids.includes(e.id) && !e.deleted && !(e.sent_rev || 0));
+  const now = new Date().toISOString();
+  for (const e of gone) { e.deleted = true; e.rev = (e.rev || 1) + 1; e.updated_at = now; }
+  await DB.putMany(gone);
+  toast(`${gone.length} ${gone.length === 1 ? 'entry' : 'entries'} deleted`, async () => {
+    const back = new Date().toISOString();
+    for (const e of gone) { e.deleted = false; e.rev += 1; e.updated_at = back; }
+    await DB.putMany(gone);
+    renderSync();
+    render();
+  });
+  renderSync();
+  render();
+  return gone.length;
+}
+
 async function renderSync() {
+  renderUnsent();
+  $('#appVersion').textContent = `Lor Health phone app, version ${APP_VERSION}`;
   const pending = await unsent();
   const last = await DB.kvGet('lastSent');
   $('#syncStatus').textContent = pending.length
@@ -1050,6 +1130,8 @@ async function init() {
   $('#scrim').onclick = closeSheet;
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
   $('#sendBtn').onclick = sendToPc;
+  $('#unsentAll').onclick = toggleUnsentAll;
+  $('#unsentDelete').onclick = () => deleteUnsent();
   $('#setupFile').onchange = ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) loadSetup(f); };
   $('#passForm').onsubmit = async ev => {
     ev.preventDefault();

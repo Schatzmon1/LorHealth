@@ -22,6 +22,13 @@ shared as a `.lhp.txt` text file; the PC reads both. Quick Share (Android to
 Windows) sends it over the local network with no cloud. On the PC, set
 Phone > Inbox folder to where files arrive and the app picks them up itself.
 
+**Not sent yet** (on the Send to PC tab) lists every entry made on this phone
+that has never gone to the PC, newest first, with a tick box each. **Select
+all** and **Delete selected** remove several at once, after a confirmation and
+with Undo; they are never sent. Changes to entries already on the PC are only
+counted there, and are changed or deleted from the day they are on. The tab
+also shows the app's version, to check that an update has arrived.
+
 The folder has to be served over HTTPS once so Safari can install it
 (for example GitHub Pages). After that it runs with no signal.
 Bump VERSION in sw.js whenever a file changes, or phones keep the old copy.
