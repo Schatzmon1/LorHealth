@@ -10,13 +10,18 @@
  */
 'use strict';
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.4.0';
 const FILE_MAGIC = 'LHP1';
 const ITERATIONS = 600000;
 const TZ = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'America/Chicago';
 
 const TYPE_LABEL = { meal: 'Meal', water: 'Water', symptom: 'Symptom', dose: 'Medication',
-  reading: 'Reading', activity: 'Activity', sleep: 'Sleep', say: 'Spoken note' };
+  reading: 'Reading', activity: 'Activity', sleep: 'Sleep', say: 'Spoken note',
+  period: 'Period' };
+// the same list as Reproductive health on the PC
+const CYCLE_SYMPTOMS = ['Cramps', 'Headache', 'Bloating', 'Breast tenderness', 'Back pain',
+  'Mood changes', 'Fatigue', 'Hot flashes', 'Night sweats'];
+const FLOWS = [['spotting', 'Spotting'], ['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']];
 const SAY_MAX = 2000;
 const READINGS = {
   weight: { label: 'Weight', units: ['lb', 'kg'] },
@@ -309,6 +314,11 @@ function describe(e) {
         (mins ? ` · ${Math.floor(mins / 60)} h ${mins % 60} min` : '') +
         (d.quality ? ` · quality ${d.quality} of 5` : '') };
     }
+    case 'period': {
+      const flow = (FLOWS.find(f => f[0] === d.flow) || [null, ''])[1];
+      return { title: 'Period', detail: [flow ? `${flow} flow`.replace('Spotting flow', 'Spotting') : '',
+        ...(d.symptoms || []), d.note].filter(Boolean).join(' · ') };
+    }
     case 'say': {
       const s = (d.text || '').replace(/\s+/g, ' ').trim();
       return { title: 'Said', detail: s.length > 90 ? s.slice(0, 89) + '…' : s };
@@ -345,7 +355,7 @@ async function render() {
     const li = document.createElement('li');
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
-    li.innerHTML = `<span class="time">${esc(time12(e.time))}</span>
+    li.innerHTML = `<span class="time">${e.type === 'period' ? 'All day' : esc(time12(e.time))}</span>
       <span class="bar" style="background:var(--c-${esc(e.type)})"></span>
       <span class="what"><b>${esc(info.title)}</b><span>${esc(info.detail)}${
         info.kcal ? ` · ${fmt(info.kcal)} kcal` : ''}</span></span>
@@ -392,10 +402,11 @@ async function renderUnsent() {
   for (const e of list) {
     const info = describe(e);
     const li = document.createElement('li');
-    const named = `${info.title}, ${shortDate(e.date)} ${time12(e.time)}`;
+    const at = e.type === 'period' ? 'all day' : time12(e.time);
+    const named = `${info.title}, ${shortDate(e.date)} ${at}`;
     li.innerHTML = `<label><input type="checkbox" data-id="${esc(e.id)}" aria-label="${esc(named)}">
       <span class="bar" style="background:var(--c-${esc(e.type)})"></span>
-      <span class="when">${esc(shortDate(e.date))}<br>${esc(time12(e.time))}</span>
+      <span class="when">${esc(shortDate(e.date))}<br>${esc(at)}</span>
       <span class="what"><b>${esc(info.title)}</b><span>${esc(info.detail)}</span></span></label>`;
     ul.appendChild(li);
   }
@@ -570,7 +581,8 @@ function finish(type, existing, date, time, data) {
 function openForm(type, e) {
   state.editing = e || null;
   ({ meal: mealForm, water: waterForm, symptom: symptomForm, dose: doseForm,
-    reading: readingForm, activity: activityForm, sleep: sleepForm, say: sayForm })[type](e);
+    reading: readingForm, activity: activityForm, sleep: sleepForm, say: sayForm,
+    period: periodForm })[type](e);
 }
 
 // --- meal
@@ -924,6 +936,62 @@ function sleepForm(e) {
   wireDelete(e);
 }
 
+// --- period: one entry per day; the PC works out when each period started
+async function periodForm(e) {
+  if (!e) {   // a day already logged opens as it is, to add to it
+    e = (await DB.byDate(state.day)).find(x => x.type === 'period' && !x.deleted) || null;
+    state.editing = e;
+  }
+  const d = e ? e.data : { flow: 'medium', symptoms: [], note: '' };
+  const day = e ? e.date : state.day;
+  openSheet(e ? 'Edit period day' : 'Period', `
+    <label>Date<input type="date" id="fDate" value="${esc(day)}" max="${todayIso()}"></label>
+    <p class="hint">Log the day it starts. Logging the days after it too is optional; the PC
+      works out each period's start and your usual cycle from these days.</p>
+    <label>Flow</label>
+    ${chipGroup('fFlow', FLOWS, d.flow || '')}
+    <label>Symptoms (tap any that apply)</label>
+    <div class="chips" id="fSym">${CYCLE_SYMPTOMS.map(s =>
+      `<button type="button" class="chip${(d.symptoms || []).includes(s) ? ' on' : ''}" data-v="${esc(s)}"
+        aria-pressed="${(d.symptoms || []).includes(s)}">${esc(s)}</button>`).join('')}</div>
+    <label>Note<textarea id="fNote" placeholder="Optional">${esc(d.note || '')}</textarea></label>
+    ${deleteButton(e)}`, async () => {
+    const date = $('#fDate').value;
+    if (!date) throw new Error('Pick the date.');
+    if (date > todayIso()) throw new Error('That date is in the future.');
+    const flow = chipValue('fFlow');
+    const symptoms = [...document.querySelectorAll('#fSym .chip.on')].map(b => b.dataset.v);
+    const note = $('#fNote').value.trim();
+    if (!flow && !symptoms.length && !note) throw new Error('Pick the flow, a symptom, or write a note.');
+    // a second Period for the same day changes that day, as on the PC
+    const same = (await DB.byDate(date)).find(x => x.type === 'period' && !x.deleted && (!e || x.id !== e.id));
+    if (same && e) { e.deleted = true; await saveEntry(e); }
+    await finish('period', same || e, date, '12:00', { flow, symptoms, note });
+  });
+  document.getElementById('fFlow').dataset.toggle = '1';
+  wireChips('fFlow');
+  $('#fSym').addEventListener('click', ev => {
+    const b = ev.target.closest('.chip');
+    if (!b) return;
+    b.classList.toggle('on');
+    b.setAttribute('aria-pressed', b.classList.contains('on'));
+  });
+  wireDelete(e);
+}
+
+// the Period button: on when the person turns it on here, or (until they
+// choose) when Reproductive health is turned on on the PC
+async function periodsOn() {
+  const mine = await DB.kvGet('periods');
+  if (mine === 'on' || mine === 'off') return mine === 'on';
+  return !!(state.setup && state.setup.periods);
+}
+async function renderPeriodButton() {
+  const on = await periodsOn();
+  $('#addPeriod').hidden = !on;
+  $('#trackPeriods').checked = on;
+}
+
 // ---------------------------------------------------------------- passphrase
 function askPassphrase(purpose) {
   return new Promise((resolve, reject) => {
@@ -1042,6 +1110,7 @@ async function loadSetup(file) {
     state.setup = data;
     state.foods = null;
     await DB.kvSet('setup', data);
+    renderPeriodButton();
     toast(`Loaded ${data.meds.length} medication${data.meds.length === 1 ? "" : "s"} and ${data.foods.length} food${data.foods.length === 1 ? "" : "s"} from the PC`);
   } catch (err) {
     toast(err.message);
@@ -1124,6 +1193,12 @@ async function init() {
   $('#dayPicker').max = todayIso();
   $('#dayPicker').onchange = ev => { if (ev.target.value) { state.day = ev.target.value > todayIso() ? todayIso() : ev.target.value; render(); } };
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => openForm(b.dataset.add));
+  $('#trackPeriods').onchange = async ev => {
+    await DB.kvSet('periods', ev.target.checked ? 'on' : 'off');
+    renderPeriodButton();
+    toast(ev.target.checked ? 'Period button added to Today' : 'Period button hidden; entries are kept');
+  };
+  renderPeriodButton();
   document.querySelectorAll('[data-water]').forEach(b => b.onclick = () => quickWater(+b.dataset.water));
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('#sheetCancel').onclick = closeSheet;

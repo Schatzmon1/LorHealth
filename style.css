@@ -10,7 +10,7 @@
   --nav: #1e2836; --nav-ink: #e9edf2;
   --c-meal: #3558c8; --c-symptom: #c0563f; --c-dose: #7a52b3;
   --c-reading: #2f8a8a; --c-activity: #4f8a2f; --c-sleep: #5a6b8c; --c-water: #3b8fd1;
-  --c-say: #8a6d1f;
+  --c-say: #8a6d1f; --c-period: #b0476b;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.05);
   --r: 14px;
   color-scheme: light;
@@ -25,7 +25,7 @@
     --chip-bg: #242e3a; --chip-ink: #d2dae3;
     --danger: #f0a0a8; --danger-bg: #3a1d21; --ok: #8fd3ae;
     --nav: #10161d; --nav-ink: #e9edf2;
-    --c-say: #d9b45a;
+    --c-say: #d9b45a; --c-period: #e58aa8;
     --shadow: 0 1px 2px rgba(0,0,0,.4);
     color-scheme: dark;
   }
@@ -100,6 +100,9 @@ input.hidden-picker { position: absolute; left: 50%; top: 100%; opacity: 0; poin
 .dot.dose { background: var(--c-dose); } .dot.reading { background: var(--c-reading); }
 .dot.activity { background: var(--c-activity); } .dot.sleep { background: var(--c-sleep); }
 .dot.water { background: var(--c-water); } .dot.say { background: var(--c-say); }
+.dot.period { background: var(--c-period); }
+.add-grid button.span-all { grid-column: 1 / -1; }
+.add-grid button[hidden] { display: none; }
 .say-btn {
   width: 100%; min-height: 64px; margin-bottom: 8px; padding: 10px 16px;
   border-radius: var(--r); border: 1px solid var(--rule2); background: var(--panel);

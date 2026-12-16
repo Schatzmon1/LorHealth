@@ -62,6 +62,7 @@
     <button data-add="reading"><span class="dot reading"></span>Reading</button>
     <button data-add="activity"><span class="dot activity"></span>Activity</button>
     <button data-add="sleep"><span class="dot sleep"></span>Sleep</button>
+    <button data-add="period" id="addPeriod" class="span-all" hidden><span class="dot period"></span>Period</button>
   </section>
 
   <section class="card water-row">
@@ -124,6 +125,13 @@
     </form>
     <p class="meta">Both files are locked with this passphrase. The PC asks for it when it opens
       a file. If it is lost, the files cannot be opened, but your entries on this phone are not affected.</p>
+  </section>
+
+  <section class="card">
+    <h2>On this phone</h2>
+    <label class="check"><input type="checkbox" id="trackPeriods"> Track periods (adds a Period button on Today)</label>
+    <p class="meta">Period days go to Reproductive health on the PC. They stay out of reports
+      unless you tick that section on the PC's Reports screen.</p>
   </section>
 
   <section class="card">

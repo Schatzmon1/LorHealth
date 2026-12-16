@@ -32,3 +32,9 @@ also shows the app's version, to check that an update has arrived.
 The folder has to be served over HTTPS once so Safari can install it
 (for example GitHub Pages). After that it runs with no signal.
 Bump VERSION in sw.js whenever a file changes, or phones keep the old copy.
+
+**Periods (1.4.0).** Tick *Track periods* on the Send to PC tab (or load the PC's
+set-up file with Reproductive health turned on) and a **Period** button appears on
+Today. Log the day a period starts, with flow and any symptoms; the days after are
+optional. They go to Reproductive health on the PC, which works out each start and
+the usual cycle, and stay out of reports unless that section is ticked there.
